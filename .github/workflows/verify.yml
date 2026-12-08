@@ -1,0 +1,80 @@
+name: Verify CJK Fonts Action
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Traditional Chinese Fonts
+        uses: ./
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install verification dependencies
+        run: python -m pip install --disable-pip-version-check --quiet matplotlib pillow
+
+      - name: Verify matplotlib and Pillow font rendering
+        run: |
+          python - <<'EOF'
+          import warnings
+          from pathlib import Path
+          import matplotlib
+          matplotlib.use("Agg")
+          import matplotlib.pyplot as plt
+          from matplotlib import font_manager
+          from PIL import Image, ImageDraw, ImageFont
+
+          sample_text = "台積電 0050 報酬率 +12.34% 堃鋐叡"
+          expected_paths = [
+              Path("/usr/share/fonts/opentype/noto/NotoSansTC-Regular.otf"),
+              Path("/usr/share/fonts/opentype/noto/NotoSansTC-Bold.otf"),
+              Path("/usr/share/fonts/opentype/noto/NotoSansCJKtc-Regular.otf"),
+              Path("/usr/share/fonts/opentype/noto/NotoSansCJKtc-Bold.otf"),
+              Path("/usr/share/fonts/truetype/noto/NotoSansTC-Regular.otf"),
+              Path("/usr/share/fonts/truetype/noto/NotoSansTC-Bold.otf"),
+          ]
+          for p in expected_paths:
+              assert p.exists(), f"Missing font path: {p}"
+
+          compat_otf = Path("/usr/share/fonts/opentype/noto/NotoSansCJKtc-Regular.otf")
+          font_manager.fontManager.addfont(str(compat_otf))
+          family = font_manager.FontProperties(fname=str(compat_otf)).get_name()
+          plt.rcParams["font.sans-serif"] = [family, "sans-serif"]
+          plt.rcParams["axes.unicode_minus"] = False
+
+          with warnings.catch_warnings(record=True) as caught:
+              warnings.simplefilter("always")
+              fig, ax = plt.subplots(figsize=(6, 2))
+              ax.set_title(sample_text)
+              ax.plot([0, 1], [0, 1])
+              fig.savefig("/tmp/test_matplotlib.png", dpi=100)
+              plt.close(fig)
+
+          glyph_warnings = [str(w.message) for w in caught if "missing from font" in str(w.message).lower() or "glyph" in str(w.message).lower()]
+          assert not glyph_warnings, f"Glyph warnings detected: {glyph_warnings}"
+          assert Path("/tmp/test_matplotlib.png").stat().st_size > 1000
+
+          for label, p in [
+              ("Regular", "/usr/share/fonts/opentype/noto/NotoSansTC-Regular.otf"),
+              ("Bold", "/usr/share/fonts/opentype/noto/NotoSansTC-Bold.otf"),
+          ]:
+              pil_font = ImageFont.truetype(p, 24)
+              img = Image.new("RGB", (500, 60), "#FFFFFF")
+              draw = ImageDraw.Draw(img)
+              draw.text((10, 15), f"{label}: {sample_text}", font=pil_font, fill="#111111")
+              out = Path(f"/tmp/test_pil_{label.lower()}.png")
+              img.save(out)
+              assert out.stat().st_size > 1000
+
+          print("Verified matplotlib and Pillow font loading with zero missing-glyph warnings.")
+          EOF
