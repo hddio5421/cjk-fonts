@@ -1,0 +1,31 @@
+name: 'Install Traditional Chinese Fonts (Noto Sans TC)'
+description: 'Installs lightweight Noto Sans TC Regular & Bold OTF fonts without apt-get or fc-cache.'
+inputs:
+  refresh-cache:
+    description: 'Run fc-cache -f after installing fonts (only needed for tools using fontconfig lookup).'
+    required: false
+    default: 'false'
+runs:
+  using: 'composite'
+  steps:
+    - name: Install Noto Sans TC fonts
+      shell: bash
+      run: |
+        set -euo pipefail
+        FONT_SRC="${{ github.action_path }}/fonts"
+        OTF_DIR="/usr/share/fonts/opentype/noto"
+        TTF_DIR="/usr/share/fonts/truetype/noto"
+
+        sudo mkdir -p "$OTF_DIR" "$TTF_DIR"
+        sudo install -m 0644 "$FONT_SRC/NotoSansTC-Regular.otf" "$OTF_DIR/NotoSansTC-Regular.otf"
+        sudo install -m 0644 "$FONT_SRC/NotoSansTC-Bold.otf" "$OTF_DIR/NotoSansTC-Bold.otf"
+
+        # Compatibility symlinks for existing scripts looking for NotoSansCJKtc-Regular.otf or truetype/noto paths
+        sudo ln -sf "$OTF_DIR/NotoSansTC-Regular.otf" "$OTF_DIR/NotoSansCJKtc-Regular.otf"
+        sudo ln -sf "$OTF_DIR/NotoSansTC-Bold.otf" "$OTF_DIR/NotoSansCJKtc-Bold.otf"
+        sudo ln -sf "$OTF_DIR/NotoSansTC-Regular.otf" "$TTF_DIR/NotoSansTC-Regular.otf"
+        sudo ln -sf "$OTF_DIR/NotoSansTC-Bold.otf" "$TTF_DIR/NotoSansTC-Bold.otf"
+
+        if [ "${{ inputs.refresh-cache }}" = "true" ]; then
+          fc-cache -f "$OTF_DIR"
+        fi
